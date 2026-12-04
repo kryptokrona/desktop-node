@@ -6,7 +6,7 @@ export const appState = writable({
     nodeLoaded: false,
 })
 
-export const node = writable({
+const initialNode = {
     alt_blocks_count: null,
     difficulty: null,
     grey_peerlist_size: null,
@@ -28,7 +28,13 @@ export const node = writable({
     upgrade_heights: null,
     version: null,
     white_peerlist_size: null,
-})
+}
+
+export const node = writable({...initialNode})
+
+export function resetStore() {
+    node.set({...initialNode})
+}
 
 export const supply = writable({
     current: null,

@@ -11,6 +11,7 @@
 		"dev:svelte": "vite dev",
 		"dev:electron": "electron src/electron.cjs",
 		"build": "cross-env NODE_ENV=production vite build && electron-builder --config build.config.json",
+		"build:win": "npm run build:svelte && electron-builder --win --x64 --config build.config.json",
 		"build:svelte": "vite build",
 		"build:electron": "electron-builder -mwl --config build.config.json",
 		"prepare": "svelte-kit sync"
@@ -37,6 +38,7 @@
 		"@sveltejs/kit": "1.0.0-next.372",
 		"@typescript-eslint/eslint-plugin": "^5.30.6",
 		"@typescript-eslint/parser": "^5.30.6",
+		"adm-zip": "0.5.16",
 		"concurrently": "^7.2.2",
 		"cross-env": "^7.0.3",
 		"dotenv": "^16.0.1",
