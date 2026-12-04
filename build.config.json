@@ -12,7 +12,10 @@
 				"x64",
 				"arm64"
 			]
-		}
+		},
+		"extraResources": [
+			"bin/kryptokrona"
+		]
 	},
 	"files": [
 		"src/electron.cjs",
@@ -23,6 +26,22 @@
 		}
 	],
 	"extraResources": [
-		"bin/*"
-	]
+		"bin/*.png"
+	],
+	"linux": {
+		"extraResources": [
+			"bin/kryptokrona"
+		]
+	},
+	"win": {
+		"target": [
+			{
+				"target": "nsis",
+				"arch": [
+					"x64"
+				]
+			}
+		]
+	},
+	"afterPack": "./scripts/package-windows-daemon.cjs"
 }

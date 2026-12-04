@@ -25,6 +25,17 @@
 
 <img width="612" alt="image" src="https://user-images.githubusercontent.com/36674091/185747988-7dd0c6e7-77f6-479e-a9fa-ee73a294ae33.png">
 
+## Build for Windows x64
+
+With Node.js 18 or newer and npm on Windows, run:
+
+```sh
+npm ci
+npm run build:win
+```
+
+The installer is written to `dist/`. During packaging the build downloads the Windows x64 daemon from the official Kryptokrona v1.2.2 release, verifies the archive's SHA-256 and bundles `kryptokronad.exe`. The installed app starts that local copy.
+
 # Technologies
 
 - Sveltekit

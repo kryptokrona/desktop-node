@@ -5,8 +5,7 @@ const serve = require('electron-serve');
 const path = require('path');
 const spawn = require('child_process').spawn;
 
-const appRoot = require('app-root-dir').get().replace('app.asar', '');
-const appBin = appRoot + '/bin/';
+const appBin = path.join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'bin');
 
 try {
     require('electron-reloader')(module);
@@ -92,7 +91,7 @@ app.once('ready', createMainWindow);
 let tray
 app.whenReady().then(() => {
     console.log(appBin);
-    tray = new Tray(appBin + 'tray@2x.png')
+    tray = new Tray(path.join(appBin, 'tray@2x.png'))
     const contextMenu = Menu.buildFromTemplate([
         {
             label: 'Show', click: function () {
@@ -160,10 +159,21 @@ ipcMain.on('restartNode', () => {
 
 const startNode = () => {
     if(running === false) {
-        kryptokrona = spawn(appBin + 'kryptokrona --enable-cors=* --enable-blockexplorer --rpc-bind-ip=0.0.0.0 --rpc-bind-port=11898', {
-            shell: true,
-            detached: true
-        })
+        if (process.platform === 'win32') {
+            const child = spawn(path.join(appBin, 'kryptokronad.exe'), [
+                '--enable-cors=*', '--enable-blockexplorer', '--rpc-bind-ip=127.0.0.1', '--rpc-bind-port=11898'
+            ], {windowsHide: true, stdio: ['pipe', 'ignore', 'ignore']});
+            kryptokrona = child;
+            child.on('error', (error) => console.error('Could not run the node:', error));
+            child.stdin.on('error', (error) => console.error('Could not send daemon command:', error));
+            child.once('close', () => {
+                if (kryptokrona === child) running = false;
+            });
+        } else {
+            kryptokrona = spawn(path.join(appBin, 'kryptokrona'), [
+                '--enable-cors=*', '--enable-blockexplorer', '--rpc-bind-ip=0.0.0.0', '--rpc-bind-port=11898'
+            ], {detached: true});
+        }
     }
     console.log('Starting node')
     running = true
@@ -172,6 +182,10 @@ const startNode = () => {
 const stopNode = () => {
     console.log('Stopping node')
     if(running === true) {
+        if (process.platform === 'win32') {
+            if (!kryptokrona.stdin.writableEnded) kryptokrona.stdin.end('exit\n');
+            return;
+        }
         process.kill(-kryptokrona.pid, 'SIGINT')
         running = false
     }
@@ -179,6 +193,11 @@ const stopNode = () => {
 
 const restartNode = () => {
     console.log('Restarting node');
+    if (process.platform === 'win32' && running) {
+        kryptokrona.once('close', startNode);
+        stopNode();
+        return;
+    }
     stopNode()
     setTimeout(() => {
         startNode()
