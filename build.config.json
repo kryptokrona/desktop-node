@@ -6,6 +6,7 @@
 		"output": "dist"
 	},
 	"mac": {
+		"extraResources": ["bin/kryptokrona"],
 		"target": {
 			"target": "default",
 			"arch": [
@@ -14,6 +15,14 @@
 			]
 		}
 	},
+	"win": {
+		"extraResources": ["bin/kryptokrona"]
+	},
+	"linux": {
+		"target": [{"target": "tar.gz", "arch": ["x64"]}],
+		"extraResources": [{"from": "bin/linux-x64/kryptokronad", "to": "bin/kryptokronad"}]
+	},
+	"afterPack": "./scripts/check-linux.cjs",
 	"files": [
 		"src/electron.cjs",
 		"src/preload.cjs",
@@ -23,6 +32,6 @@
 		}
 	],
 	"extraResources": [
-		"bin/*"
+		"bin/tray*.png"
 	]
 }

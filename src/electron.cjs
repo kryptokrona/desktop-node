@@ -1,12 +1,13 @@
 const windowStateManager = require('electron-window-state');
 const contextMenu = require('electron-context-menu');
-const {app, BrowserWindow, ipcMain, Tray, Menu} = require('electron');
+const {app, BrowserWindow, ipcMain, Tray, Menu, dialog} = require('electron');
 const serve = require('electron-serve');
 const path = require('path');
 const spawn = require('child_process').spawn;
 
-const appRoot = require('app-root-dir').get().replace('app.asar', '');
-const appBin = appRoot + '/bin/';
+const linux = process.platform === 'linux';
+const appRoot = app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '..');
+const appBin = path.join(appRoot, 'bin');
 
 try {
     require('electron-reloader')(module);
@@ -15,8 +16,9 @@ try {
 }
 
 const serveURL = serve({directory: "."});
-const port = process.env.PORT || 3000;
 const dev = !app.isPackaged;
+// electron-serve loads the packaged window at app://-.
+const rendererOrigin = dev ? `http://localhost:${process.env.PORT || 3000}` : 'app://-';
 let mainWindow;
 
 function createWindow() {
@@ -72,18 +74,16 @@ contextMenu({
     ],
 });
 
-function loadVite(port) {
-    mainWindow.loadURL(`http://localhost:${port}`).catch((e) => {
+function loadVite() {
+    mainWindow.loadURL(rendererOrigin).catch((e) => {
         console.log('Error loading URL, retrying', e);
-        setTimeout(() => {
-            loadVite(port);
-        }, 200);
+        setTimeout(loadVite, 200);
     });
 }
 
 function createMainWindow() {
     mainWindow = createWindow();
-    if (dev) loadVite(port);
+    if (dev) loadVite();
     else serveURL(mainWindow);
 }
 
@@ -91,19 +91,18 @@ app.once('ready', createMainWindow);
 
 let tray
 app.whenReady().then(() => {
-    console.log(appBin);
-    tray = new Tray(appBin + 'tray@2x.png')
+    tray = new Tray(path.join(appBin, 'tray@2x.png'))
     const contextMenu = Menu.buildFromTemplate([
         {
             label: 'Show', click: function () {
                 mainWindow.show()
-                app.dock.show()
+                app.dock?.show()
             }
         },
         {
             label: 'Hide', click: function () {
                 mainWindow.hide()
-                app.dock.hide()
+                app.dock?.hide()
             }
         },
         {
@@ -115,7 +114,7 @@ app.whenReady().then(() => {
     ])
     tray.setToolTip('This is my application.')
     tray.setContextMenu(contextMenu)
-    tray.setIgnoreDoubleClickEvents(true)
+    if (process.platform === 'darwin') tray.setIgnoreDoubleClickEvents(true)
 })
 
 app.on('activate', () => {
@@ -125,13 +124,16 @@ app.on('activate', () => {
 });
 
 app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin'){
+    if (linux) {
+        app.quit()
+    } else if (process.platform !== 'darwin'){
         mainWindow.hide()
     }
 });
 
 ipcMain.on('hide', () => {
-    app.dock.hide()
+    if (linux) return mainWindow.minimize()
+    app.dock?.hide()
     mainWindow.hide()
 })
 
@@ -145,6 +147,13 @@ ipcMain.on('to-main', (event, count) => {
 
 let kryptokrona
 let running = false
+let startPending = false
+let restartTimer
+let quitting = false
+if (linux) app.on('before-quit', () => {
+    quitting = true
+    stopNode()
+})
 
 ipcMain.on('startNode', () => {
     startNode()
@@ -160,10 +169,51 @@ ipcMain.on('restartNode', () => {
 
 const startNode = () => {
     if(running === false) {
-        kryptokrona = spawn(appBin + 'kryptokrona --enable-cors=* --enable-blockexplorer --rpc-bind-ip=0.0.0.0 --rpc-bind-port=11898', {
-            shell: true,
-            detached: true
-        })
+        if (linux) {
+            if (quitting) return
+            // A signalled daemon can still hold its data directory and ports.
+            if (kryptokrona) {
+                startPending = true
+                return
+            }
+            const daemon = path.join(appBin, dev ? 'linux-x64' : '', 'kryptokronad')
+            const cwd = app.getPath('userData')
+            const log = path.join(cwd, 'kryptokronad.log')
+            let child
+            const failed = message => {
+                running = false
+                dialog.showErrorBox('kryptokronad stopped', message)
+                mainWindow.reload()
+            }
+            try {
+                child = spawn(daemon, [
+                    '--no-console', `--enable-cors=${rendererOrigin}`, '--enable-blockexplorer',
+                    '--rpc-bind-ip=127.0.0.1', '--rpc-bind-port=11898', `--log-file=${log}`
+                ], {cwd, stdio: 'ignore'})
+            } catch (error) {
+                return failed(error.message)
+            }
+            kryptokrona = child
+            const finished = message => {
+                if (kryptokrona !== child) return
+                kryptokrona = undefined
+                if (startPending) {
+                    startPending = false
+                    return startNode()
+                }
+                if (running) failed(message)
+            }
+            child.on('error', error => {
+                if (!child.pid) finished(error.message)
+                else dialog.showErrorBox('kryptokronad error', error.message)
+            })
+            child.once('exit', () => finished(`Check the daemon log at ${log}`))
+        } else {
+            kryptokrona = spawn(path.join(appBin, 'kryptokrona') + ' --enable-cors=* --enable-blockexplorer --rpc-bind-ip=0.0.0.0 --rpc-bind-port=11898', {
+                shell: true,
+                detached: true
+            })
+        }
     }
     console.log('Starting node')
     running = true
@@ -171,8 +221,11 @@ const startNode = () => {
 
 const stopNode = () => {
     console.log('Stopping node')
+    if (linux) startPending = false
+    else clearTimeout(restartTimer)
     if(running === true) {
-        process.kill(-kryptokrona.pid, 'SIGINT')
+        if (linux) kryptokrona.kill('SIGINT')
+        else process.kill(-kryptokrona.pid, 'SIGINT')
         running = false
     }
 }
@@ -180,9 +233,8 @@ const stopNode = () => {
 const restartNode = () => {
     console.log('Restarting node');
     stopNode()
-    setTimeout(() => {
-        startNode()
-    }, 15000)
+    if (linux) return startNode()
+    restartTimer = setTimeout(startNode, 15000)
 }
 
 
