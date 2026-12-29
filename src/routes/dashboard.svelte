@@ -22,13 +22,14 @@
 
 </script>
 
-{#if $node.network_height < 1000000}
-  <div in:fade class="loading">
-    <Moon color="var(--title-color)" size="40" unit="px" />
-  </div>
-{:else }
-  <div in:fade class="wrapper">
-    <div class="grid">
+<div in:fade class="wrapper">
+  <div class="grid">
+    {#if $node.network_height < 1000000}
+      <div class="row loading" role="status">
+        <Moon color="var(--title-color)" size="40" unit="px" />
+        <p>Waiting for network height…</p>
+      </div>
+    {:else}
       <div class="col">
         <p>Sync</p>
         <div class="card">
@@ -78,29 +79,25 @@
           </div>
         </div>
       {/if}
-      <button class="red" on:click={stopNode}>
-        <h3>Stop</h3>
-      </button>
-      <button class="grey" on:click={restartNode}>
-        <h3>Restart</h3>
-      </button>
-    </div>
+    {/if}
+    <button class="red" on:click={stopNode}>
+      <h3>Stop</h3>
+    </button>
+    <button class="grey" on:click={restartNode}>
+      <h3>Restart</h3>
+    </button>
   </div>
-{/if}
+</div>
 
 
 <style lang="scss">
 
   .loading {
     display: flex;
+    flex-direction: column;
     justify-content: center;
     align-items: center;
-    position: absolute;
-    top: 0;
-    width: 100%;
-    height: 100vh;
-    background-color: var(--background-color);
-    z-index: 100;
+    height: 60vh;
   }
 
   .wrapper {

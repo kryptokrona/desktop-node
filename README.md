@@ -31,6 +31,41 @@
 - Electron
 - Kryptokrona
 
+## Linux x64 build
+
+Build on Linux x86-64 with Node.js, npm, tar and gzip. Supply a trusted
+Linux x64 `kryptokronad` separately. For Ubuntu 22.04 the upstream
+[v1.2.2 release](https://github.com/kryptokrona/kryptokrona/releases/tag/v1.2.2)
+provides `kryptokrona-ubuntu-22.zip`. Verify the source and extract only
+`kryptokronad`. The build checks the executable bit and selected ELF fields.
+Check provenance and runtime dependencies separately. Leave the existing
+`bin/kryptokrona` alone.
+
+```sh
+npm ci
+node scripts/check-linux.test.cjs
+install -Dm755 /path/to/kryptokronad bin/linux-x64/kryptokronad
+npm run build -- --linux --x64 --publish never
+```
+
+Extract `dist/xkrnode-<version>.tar.gz` and run `./xkrnode` from the extracted
+directory as a regular user. Keep `resources/` next to the executable. On Linux,
+the red window button minimizes the app. Tray **Hide** still requires tray
+**Show** to reopen the window. **Start node** starts
+the bundled daemon, which uses disk space and network bandwidth. Its RPC
+listener binds to `127.0.0.1:11898`. The v1.2.2 mainnet daemon uses
+`~/.kryptokrona` for data and listens on `0.0.0.0:11897` for peer connections.
+The dashboard checks local RPC every five seconds. When the request completes,
+it also queries `https://blocksum.org/api/json_rpc` for supply. That site can
+see your IP address. If unavailable, the dashboard may show `null XKR`.
+
+CORS allows the packaged renderer
+(`app://-`) or, in development, the local Vite origin (`http://localhost:3000`
+by default). CORS does not authenticate local clients. The log is
+`kryptokronad.log` in Electron's user data directory. **Restart** waits for
+the previous daemon to exit. Tray **Quit** sends SIGINT and exits without
+waiting. A stuck daemon can block a restart or outlive the app.
+
 ## Donate
 
 ### Bitcoin (BTC)
